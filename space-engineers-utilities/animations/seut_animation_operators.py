@@ -2,215 +2,205 @@ import bpy
 import os
 
 from bpy.types              import Operator
-from bpy.props              import (EnumProperty,
-                                    FloatProperty,
-                                    FloatVectorProperty,
-                                    IntProperty,
-                                    StringProperty,
-                                    BoolProperty,
-                                    PointerProperty,
-                                    CollectionProperty
-                                    )
+from bpy.props              import FloatProperty, StringProperty
 from bpy_extras.io_utils    import ImportHelper
 
-from ..seut_errors      import get_abs_path
-from ..seut_utils       import get_seut_blend_data
+from ..seut_errors      import seut_report
+from ..seut_utils       import get_abs_path, get_seut_blend_data
 
-from .seut_animation_io     import *
+from .seut_animation_io     import export_animation_xml, import_animation_xml
+from .seut_animation_pose   import store_rest, show_rest, rest_basis
+from .seut_animation_tools  import selected_subparts, create_action, key_pose, seconds_to_frames, select_action
 
 
 class SEUT_OT_Animation_Export(Operator):
-    """Exports all Animation Sets to the Mod Folder"""
+    """Exports every Action marked for export to the Mod's Data/Animation folder"""
     bl_idname = "animation.export"
-    bl_label = "Export Animation Sets"
-    bl_options = {'REGISTER', 'UNDO'}
+    bl_label = "Export Animations"
+    bl_options = {'REGISTER'}
 
 
     @classmethod
     def poll(cls, context):
-        data = get_seut_blend_data()
         scene = context.scene
 
         if scene.seut.sceneType != 'mainScene':
             Operator.poll_message_set("Animations can only be exported from main scenes.")
             return False
-        elif 'SEUT' in scene.view_layers:
-            if not os.path.exists(get_abs_path(scene.seut.mod_path)):
-                Operator.poll_message_set("Mod must first be defined.")
-                return False
-            elif len(data.seut.animations) < 1:
-                Operator.poll_message_set("There are no Animation Sets in this BLEND file.")
-                return False
-            return True
+        if not os.path.exists(get_abs_path(scene.seut.mod_path)):
+            Operator.poll_message_set("Mod must first be defined.")
+            return False
+        if not any(a.seut.export for a in bpy.data.actions):
+            Operator.poll_message_set("No Actions are marked for export.")
+            return False
+        return True
 
 
     def execute(self, context):
-
-        result = export_animation_xml(self, context)
-
-        return result
+        return export_animation_xml(self, context)
 
 
-class SEUT_OT_Animation_Add(Operator):
-    """Adds an Animation to the Animation UL"""
-    bl_idname = "animation.add_animation"
-    bl_label = "Add Animation"
+class SEUT_OT_Animation_Import(Operator, ImportHelper):
+    """Imports Animation Engine animations as Actions onto matching subpart empties"""
+    bl_idname = "animation.import"
+    bl_label = "Import Animations"
     bl_options = {'REGISTER', 'UNDO'}
+
+    filename_ext = ".xml"
+    filter_glob: StringProperty(
+        default = "*.xml",
+        options = {'HIDDEN'}
+    )
+
+
+    def execute(self, context):
+        return import_animation_xml(self, context, self.filepath)
+
+
+class SEUT_OT_Animation_New(Operator):
+    """Creates an animation for the selected subpart empties, keyed at their rest pose on its first frame"""
+    bl_idname = "animation.new"
+    bl_label = "New Animation"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    name: StringProperty(
+        name = "Name",
+        description = "The name scripts and triggers play it by",
+        default = "Open"
+    )
+    seconds: FloatProperty(
+        name = "Length",
+        description = "Length in seconds, change it later with the frame range",
+        default = 1.0,
+        min = 0.05,
+        unit = 'TIME_ABSOLUTE'
+    )
 
 
     @classmethod
     def poll(cls, context):
-        scene = context.scene
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers
+        if context.mode != 'OBJECT' or not selected_subparts(context):
+            Operator.poll_message_set("Select the subpart empties to animate.")
+            return False
+        return True
+
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
 
 
     def execute(self, context):
-        data = get_seut_blend_data()
-    
-        item = data.seut.animations.add()
-        item.name = "Animation Set"
-
-        if len(data.seut.animations) > 1:
-            idx = 2
-            while f"Animation Set {idx}" in data.seut.animations:
-                idx += 1
-            item.name = f"Animation Set {idx}"
-
+        targets = selected_subparts(context)
+        action = create_action(context, self.name.strip() or "Animation", targets, seconds_to_frames(context, self.seconds))
+        for obj in targets:
+            key_pose(obj, rest_basis(obj), 0)
+        select_action(context, action)
         return {'FINISHED'}
 
 
-class SEUT_OT_Animation_Remove(Operator):
-    """Removes an Animation from the Animation UL"""
-    bl_idname = "animation.remove_animation"
-    bl_label = "Remove Animation"
+class SEUT_OT_Animation_Delete(Operator):
+    """Deletes the selected animation"""
+    bl_idname = "animation.delete"
+    bl_label = "Delete Animation"
     bl_options = {'REGISTER', 'UNDO'}
 
 
     @classmethod
     def poll(cls, context):
-        scene = context.scene
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers
+        return active_action() is not None
+
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_confirm(self, event, message=f"Delete '{active_action().name}'?")
 
 
     def execute(self, context):
+        bpy.data.actions.remove(active_action())
+        show_rest()
         data = get_seut_blend_data()
-
-        data.seut.animations.remove(data.seut.animations_index)
-        data.seut.animations_index = min(max(0, data.seut.animations_index - 1), len(data.seut.animations) - 1)
-
+        data.seut['actions_index'] = max(0, min(data.seut.actions_index, len(bpy.data.actions) - 1))
         return {'FINISHED'}
 
 
-class SEUT_OT_Animation_Update(Operator):
-    """Propagates the changes to the Animation Set to all subparts"""
-    bl_idname = "animation.update_animation"
-    bl_label = "Propagate Changes"
+class SEUT_OT_Animation_Rest(Operator):
+    """Stops previewing: every subpart goes back to its rest pose, the pose the model is exported in"""
+    bl_idname = "animation.rest"
+    bl_label = "Rest Pose"
     bl_options = {'REGISTER', 'UNDO'}
 
 
-    @classmethod
-    def poll(cls, context):
-        scene = context.scene
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers
-
-
     def execute(self, context):
-        from ..seut_text import update_animations_index
-        update_animations_index(self, context)
-
+        show_rest()
         return {'FINISHED'}
 
 
-class SEUT_OT_Animation_SubpartEmpty_Add(Operator):
-    """Adds a slot to the Subpart Empty UL"""
-    bl_idname = "animation.add_subpart_empty"
-    bl_label = "Add Subpart Empty"
+class SEUT_OT_Animation_SetRest(Operator):
+    """Makes the selected subparts' current pose their rest pose, the pose the model is exported in"""
+    bl_idname = "animation.set_rest"
+    bl_label = "Set Rest Pose"
     bl_options = {'REGISTER', 'UNDO'}
 
 
     @classmethod
     def poll(cls, context):
-        scene = context.scene
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers
+        if not selected_subparts(context):
+            Operator.poll_message_set("Select subpart empties.")
+            return False
+        return True
 
 
     def execute(self, context):
-        data = get_seut_blend_data()
-
-        animation_set = data.seut.animations[data.seut.animations_index]
-        item = animation_set.subparts.add()
-
+        targets = selected_subparts(context)
+        animated = [o.name for o in targets if o.animation_data is not None and o.animation_data.action is not None]
+        if animated:
+            seut_report(self, context, 'ERROR', False, 'E059', "', '".join(animated))
+            return {'CANCELLED'}
+        for obj in targets:
+            store_rest(obj)
         return {'FINISHED'}
 
 
-class SEUT_OT_Animation_SubpartEmpty_Remove(Operator):
-    """Removes a slot from the Subpart Empty UL"""
-    bl_idname = "animation.remove_subpart_empty"
-    bl_label = "Remove Subpart Empty"
+def active_action():
+    data = get_seut_blend_data()
+    if 0 <= data.seut.actions_index < len(bpy.data.actions):
+        return bpy.data.actions[data.seut.actions_index]
+    return None
+
+
+class SEUT_OT_Animation_Trigger_Add(Operator):
+    """Adds an event that plays the selected Action in game without a script"""
+    bl_idname = "animation.trigger_add"
+    bl_label = "Add Trigger"
     bl_options = {'REGISTER', 'UNDO'}
 
 
     @classmethod
     def poll(cls, context):
-        scene = context.scene
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers
+        return active_action() is not None
 
 
     def execute(self, context):
-        data = get_seut_blend_data()
-        animation_set = data.seut.animations[data.seut.animations_index]
-
-        animation_set.subparts.remove(animation_set.subparts_index)
-        animation_set.subparts_index = min(max(0, animation_set.subparts_index - 1), len(animation_set.subparts) - 1)
-
+        action = active_action()
+        action.seut.triggers.add()
+        action.seut.triggers_index = len(action.seut.triggers) - 1
         return {'FINISHED'}
 
 
-class SEUT_OT_Animation_Action_Add(Operator):
-    """Adds an action to the subpart empty"""
-    bl_idname = "animation.add_action"
-    bl_label = "Add Action"
+class SEUT_OT_Animation_Trigger_Remove(Operator):
+    """Removes the selected trigger"""
+    bl_idname = "animation.trigger_remove"
+    bl_label = "Remove Trigger"
     bl_options = {'REGISTER', 'UNDO'}
 
 
     @classmethod
     def poll(cls, context):
-        scene = context.scene
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers
+        action = active_action()
+        return action is not None and 0 <= action.seut.triggers_index < len(action.seut.triggers)
 
 
     def execute(self, context):
-        data = get_seut_blend_data()
-        animation_set = data.seut.animations[data.seut.animations_index]
-        subpart_empty = animation_set.subparts[animation_set.subparts_index]
-
-        subpart_empty.obj.animation_data_create()
-        action = bpy.data.actions.new("Action")
-        subpart_empty.obj.animation_data.action = action
-        subpart_empty.action = action
-
-        return {'FINISHED'}
-
-
-class SEUT_OT_Animation_Action_Remove(Operator):
-    """Removes an action from the subpart empty"""
-    bl_idname = "animation.remove_action"
-    bl_label = "Remove Action"
-    bl_options = {'REGISTER', 'UNDO'}
-
-
-    @classmethod
-    def poll(cls, context):
-        scene = context.scene
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers
-
-
-    def execute(self, context):
-        data = get_seut_blend_data()
-        animation_set = data.seut.animations[data.seut.animations_index]
-        subpart_empty = animation_set.subparts[animation_set.subparts_index]
-        
-        subpart_empty.obj.animation_data.action = None
-        subpart_empty.action = None
-
+        action = active_action()
+        action.seut.triggers.remove(action.seut.triggers_index)
+        action.seut.triggers_index = max(0, action.seut.triggers_index - 1)
         return {'FINISHED'}

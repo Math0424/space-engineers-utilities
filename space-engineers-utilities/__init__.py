@@ -102,19 +102,25 @@ from .planets.seut_planets                      import (SEUT_PlanetPropertiesWea
                                                         SEUT_PlanetPropertiesMaterials)
 
 from .animations.seut_animation_operators       import (SEUT_OT_Animation_Export,
-                                                        SEUT_OT_Animation_Add,
-                                                        SEUT_OT_Animation_Remove,
-                                                        SEUT_OT_Animation_Update,
-                                                        SEUT_OT_Animation_SubpartEmpty_Add,
-                                                        SEUT_OT_Animation_SubpartEmpty_Remove,
-                                                        SEUT_OT_Animation_Action_Add,
-                                                        SEUT_OT_Animation_Action_Remove)
+                                                        SEUT_OT_Animation_Import,
+                                                        SEUT_OT_Animation_New,
+                                                        SEUT_OT_Animation_Delete,
+                                                        SEUT_OT_Animation_Rest,
+                                                        SEUT_OT_Animation_SetRest,
+                                                        SEUT_OT_Animation_Trigger_Add,
+                                                        SEUT_OT_Animation_Trigger_Remove)
 from .animations.seut_animation_ui              import (SEUT_PT_Panel_Animation,
-                                                        SEUT_PT_Panel_Keyframes,
-                                                        SEUT_UL_Animations,
-                                                        SEUT_UL_AnimationObjects)
-from .animations.seut_animations                import (SEUT_Animations,
-                                                        SEUT_AnimationObjects)
+                                                        SEUT_PT_Panel_AnimationDopeSheet,
+                                                        SEUT_UL_Actions,
+                                                        SEUT_UL_ActionTriggers)
+from .animations.seut_animations                import (SEUT_ActionTriggers,
+                                                        SEUT_Actions)
+from .animations                                import seut_animation_pose, seut_animation_tools
+from .animations.seut_animation_tools           import (SEUT_OT_Animation_Preset,
+                                                        SEUT_OT_Animation_Preview,
+                                                        SEUT_OT_Animation_Workspace,
+                                                        SEUT_MT_Animations,
+                                                        SEUT_MT_AnimationPresets)
 
 from .quicktools.seut_quicktools_ui             import SEUT_PT_Panel_QuickTools
 from .quicktools.seut_quicktools_operators      import (SEUT_OT_QuickTools_BS_ApplyConstruction,
@@ -181,6 +187,7 @@ classes = (
     SEUT_PT_Panel_Mountpoints,
     SEUT_PT_Panel_IconRender,
     SEUT_PT_Panel_Animation,
+    SEUT_PT_Panel_AnimationDopeSheet,
     SEUT_PT_Panel_Export,
     SEUT_PT_Panel_Import,
     SEUT_PT_Panel_Materials,
@@ -272,19 +279,23 @@ classes = (
     SEUT_PlanetPropertiesCloudLayers,
     SEUT_PlanetPropertiesSoundRules,
 
-    SEUT_AnimationObjects,
-    SEUT_Animations,
+    SEUT_ActionTriggers,
+    SEUT_Actions,
     SEUT_OT_Animation_Export,
-    SEUT_OT_Animation_Add,
-    SEUT_OT_Animation_Remove,
-    SEUT_OT_Animation_Update,
-    SEUT_OT_Animation_SubpartEmpty_Add,
-    SEUT_OT_Animation_SubpartEmpty_Remove,
-    SEUT_OT_Animation_Action_Add,
-    SEUT_OT_Animation_Action_Remove,
-    SEUT_UL_Animations,
-    SEUT_UL_AnimationObjects,
-    SEUT_PT_Panel_Keyframes,
+    SEUT_OT_Animation_Import,
+    SEUT_OT_Animation_New,
+    SEUT_OT_Animation_Delete,
+    SEUT_OT_Animation_Rest,
+    SEUT_OT_Animation_SetRest,
+    SEUT_OT_Animation_Preset,
+    SEUT_OT_Animation_Preview,
+    SEUT_OT_Animation_Workspace,
+    SEUT_MT_Animations,
+    SEUT_MT_AnimationPresets,
+    SEUT_OT_Animation_Trigger_Add,
+    SEUT_OT_Animation_Trigger_Remove,
+    SEUT_UL_Actions,
+    SEUT_UL_ActionTriggers,
 
     SEUT_OT_QuickTools_BS_ApplyConstruction,
     SEUT_OT_QuickTools_BS_CutAndSolidify,
@@ -317,8 +328,12 @@ def register():
     bpy.types.Object.seut = PointerProperty(type=SEUT_Object)
     bpy.types.Collection.seut = PointerProperty(type=SEUT_Collection)
     bpy.types.Text.seut = PointerProperty(type=SEUT_Text)
+    bpy.types.Action.seut = PointerProperty(type=SEUT_Actions)
 
-    bpy.app.handlers.load_post.append(load_handler)
+    if load_handler not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(load_handler)
+    seut_animation_pose.register()
+    seut_animation_tools.register()
 
     from .seut_bau import bau_register
     bpy.app.timers.register(bau_register)
@@ -340,8 +355,11 @@ def unregister():
     del bpy.types.Object.seut
     del bpy.types.Collection.seut
     del bpy.types.Text.seut
+    del bpy.types.Action.seut
 
     bpy.app.handlers.load_post.remove(load_handler)
+    seut_animation_pose.unregister()
+    seut_animation_tools.unregister()
 
     unload_icons()
 

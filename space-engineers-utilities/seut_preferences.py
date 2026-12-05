@@ -209,7 +209,7 @@ class SEUT_AddonPreferences(AddonPreferences):
     )
     animation: BoolProperty(
         name="Animations Panel",
-        description="Enable or disable the SEUT Animations menu panel being displayed.\nNote that animations are not working yet",
+        description="Enable or disable the SEUT Animations menu panel being displayed.\nRequires Animation Engine",
         default= False,
     )
     keep_glb: BoolProperty(

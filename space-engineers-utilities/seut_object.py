@@ -190,6 +190,14 @@ class SEUT_Object(PropertyGroup):
     highlight_object_index: IntProperty(
         default = 0
     )
+    anim_rest: FloatVectorProperty(
+        name = "Rest Pose",
+        description = "The subpart's transform when no animation plays, used by the model and animation exports",
+        size = 16
+    )
+    anim_rest_set: BoolProperty(
+        default = False
+    )
     
     # Mountpoints
     default: BoolProperty(

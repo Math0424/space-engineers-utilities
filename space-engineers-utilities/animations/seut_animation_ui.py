@@ -1,45 +1,41 @@
 import bpy
-import json
 
 from bpy.types  import Panel, UIList
-from distutils.fancy_getopt import wrap_text
 
 from ..utils.seut_patch_blend       import check_patch_needed
 from ..seut_utils                   import get_seut_blend_data, get_preferences
+from .seut_animation_io             import slot_objects, subpart_name
+from .seut_animation_pose           import subpart_empties
 
 
-
-class SEUT_UL_Animations(UIList):
-    """Creates the Animation Sets UI list"""
-
-    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        row = layout.row()
-        row.prop(item, "name", text="", emboss=False, icon='SEQ_STRIP_META')
-
-    def invoke(self, context, event):
-        pass
+def is_previewing(action) -> bool:
+    return any(o.animation_data is not None and o.animation_data.action == action for o in subpart_empties())
 
 
-class SEUT_UL_AnimationObjects(UIList):
-    """Creates the Animation Objects UI list"""
+class SEUT_UL_Actions(UIList):
+    """Lists the BLEND file's Actions with their export toggle"""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        row = layout.row()
-        row.label(text="", icon='DOT')
-        row.prop(item, "obj", text="")
+        row = layout.row(align=True)
+        row.prop(item.seut, "export", text="")
+        row.prop(item, "name", text="", emboss=False, icon='PLAY' if is_previewing(item) else 'ACTION')
+        if item.use_cyclic:
+            row.label(text="", icon='FILE_REFRESH')
+        elif len(item.seut.triggers) > 0:
+            row.label(text="", icon='LIGHT')
 
-    def invoke(self, context, event):
-        pass
+
+class SEUT_UL_ActionTriggers(UIList):
+    """Lists the events that play an Action without a script"""
+
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        layout.label(text=item.label(), icon='PLAY')
 
 
-class SEUT_PT_Panel_Animation(Panel):
-    """Creates the Animation menu"""
-    bl_idname = "SEUT_PT_Panel_Animation"
+class AnimationPanel:
     bl_label = "Animation"
     bl_category = "SEUT"
-    bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_options = {'DEFAULT_CLOSED'}
 
 
     @classmethod
@@ -50,66 +46,91 @@ class SEUT_PT_Panel_Animation(Panel):
 
     def draw(self, context):
         data = get_seut_blend_data()
-        layout = self.layout
-
-        # Animation Sets
-        box = layout.box()
-        box.label(text="Animation Sets", icon='SEQ_STRIP_META')
-
-        row = box.row()
-        row.template_list("SEUT_UL_Animations", "", data.seut, "animations", data.seut, "animations_index", rows=3)
-        col = row.column(align=True)
-        col.operator("animation.add_animation", icon='ADD', text="")
-        col.operator("animation.remove_animation", icon='REMOVE', text="")
-        col.operator("animation.update_animation", icon='FILE_REFRESH', text="")
-
-        if len(data.seut.animations) > 0:
-            animation_set = data.seut.animations[data.seut.animations_index]
-
-            if animation_set is not None:
-                box2 = box.box()
-                box2.label(text="Subpart Empties", icon='EMPTY_DATA')
-
-                row = box2.row()
-                row.template_list("SEUT_UL_AnimationObjects", "", animation_set, "subparts", animation_set, "subparts_index", rows=3)
-                col = row.column(align=True)
-                col.operator("animation.add_subpart_empty", icon='ADD', text="")
-                col.operator("animation.remove_subpart_empty", icon='REMOVE', text="")
-
-                if len(animation_set.subparts) > 0:
-                    subpart_empty = animation_set.subparts[animation_set.subparts_index]
-                    box2.template_ID(subpart_empty, "action", new="animation.add_action", unlink="animation.remove_action")
-
-
-class SEUT_PT_Panel_Keyframes(Panel):
-    """Creates the Animation menu"""
-    bl_label = "Space Engineers Utilities"
-    bl_category = "F-Curve"
-    bl_space_type = "GRAPH_EDITOR"
-    bl_region_type = "UI"
-
-
-    @classmethod
-    def poll(cls, context):
         scene = context.scene
-        if context.active_editable_fcurve is None:
-            return False
-        bezier = any(k.interpolation == 'BEZIER' for k in bpy.context.active_editable_fcurve.keyframe_points)
-        return scene.seut.sceneType in ['mainScene', 'subpart'] and 'SEUT' in scene.view_layers and bpy.context.active_editable_fcurve is not None and bezier and get_preferences().animation
-
-
-    def draw(self, context):
         layout = self.layout
 
-        row = layout.row()
-        row.alert = True
-        ui_scale = context.preferences.system.ui_scale
-        width = context.region.width
-        row.label(text="Incompatible Interpolation", icon='ERROR')
-        text = "One or more Keyframes use 'Bezier' interpolation, which is not supported by the Animation Engine and will be automatically changed to 'Linear' on export."
+        if context.area.type == 'VIEW_3D':
+            layout.operator('animation.workspace', icon='WORKSPACE')
+
         box = layout.box()
-        for l in wrap_text(text, int((width / ui_scale) / 6.75)):
-            row = box.row()
-            row.alert = True
-            row.scale_y = 0.75
-            row.label(text=l)
+        box.label(text="Animations", icon='ACTION')
+        row = box.row()
+        row.template_list("SEUT_UL_Actions", "", bpy.data, "actions", data.seut, "actions_index", rows=4)
+        col = row.column(align=True)
+        col.operator('animation.new', icon='ADD', text="")
+        col.operator('animation.delete', icon='REMOVE', text="")
+
+        row = box.row(align=True)
+        row.menu('SEUT_MT_AnimationPresets', icon='PRESET')
+
+        row = box.row(align=True)
+        row.operator('animation.rest', icon='ARMATURE_DATA')
+        row.operator('animation.set_rest', icon='PINNED', text="Set Rest")
+        row.prop(scene.tool_settings, "use_keyframe_insert_auto", text="Auto Key", toggle=True)
+
+        if not 0 <= data.seut.actions_index < len(bpy.data.actions):
+            box.label(text="Select subpart empties, then + or a preset", icon='INFO')
+        else:
+            action = bpy.data.actions[data.seut.actions_index]
+            if is_previewing(action):
+                hint = "Change frame, move the subpart" if scene.tool_settings.use_keyframe_insert_auto else "Change frame, move the subpart, press I"
+                box.label(text=hint, icon='INFO')
+            else:
+                box.label(text="Click the animation to preview it", icon='INFO')
+
+            col = box.column(align=True)
+            col.prop(action.seut, "animation_id", placeholder=action.name)
+            col.prop(action, "use_cyclic", text="Loop")
+            row = col.row(align=True)
+            row.prop(action, "use_frame_range", text="", icon='PREVIEW_RANGE')
+            sub = row.row(align=True)
+            sub.enabled = action.use_frame_range
+            sub.prop(action, "frame_start", text="Start")
+            sub.prop(action, "frame_end", text="End")
+
+            triggers = box.box()
+            triggers.label(text="Plays in game on (no script needed)", icon='LIGHT')
+            row = triggers.row()
+            row.template_list("SEUT_UL_ActionTriggers", "", action.seut, "triggers", action.seut, "triggers_index", rows=2)
+            col = row.column(align=True)
+            col.operator('animation.trigger_add', icon='ADD', text="")
+            col.operator('animation.trigger_remove', icon='REMOVE', text="")
+            if 0 <= action.seut.triggers_index < len(action.seut.triggers):
+                trigger = action.seut.triggers[action.seut.triggers_index]
+                col = triggers.column(align=True)
+                col.prop(trigger, "event")
+                if trigger.event == 'CUSTOM':
+                    col.prop(trigger, "custom_event")
+                col.prop(trigger, "arg")
+                col.prop(trigger, "condition")
+
+            slots = box.box()
+            slots.label(text="Moves", icon='EMPTY_DATA')
+            for slot in action.slots:
+                objects = slot_objects(action, slot)
+                row = slots.row()
+                if objects:
+                    row.label(text=", ".join(subpart_name(o) for o in objects), icon='DOT')
+                else:
+                    row.alert = True
+                    row.label(text=f"{slot.name_display}: not a subpart empty", icon='ERROR')
+
+            if len(action.pose_markers) > 0:
+                box.label(text=f"{len(action.pose_markers)} Pose Marker(s) become animation events", icon='PMARKER_ACT')
+
+        row = layout.row(align=True)
+        row.operator('animation.export', icon='EXPORT')
+        row.operator('animation.import', icon='IMPORT')
+
+
+class SEUT_PT_Panel_Animation(AnimationPanel, Panel):
+    """Creates the Animation menu"""
+    bl_idname = "SEUT_PT_Panel_Animation"
+    bl_space_type = "VIEW_3D"
+    bl_options = {'DEFAULT_CLOSED'}
+
+
+class SEUT_PT_Panel_AnimationDopeSheet(AnimationPanel, Panel):
+    """The Animation menu in the Dope Sheet's sidebar"""
+    bl_idname = "SEUT_PT_Panel_AnimationDopeSheet"
+    bl_space_type = "DOPESHEET_EDITOR"

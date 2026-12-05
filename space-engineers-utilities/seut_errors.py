@@ -67,6 +67,10 @@ errors = {
     'E054': "The rigid body of collision object '{variable_1}' in collection {variable_2} is set to an unsupported collision shape (COMPOUND).",
     'E055': "An external collision file has been linked to '{variable_1}' but the collision collection also contains objects. It is not possible to use both at the same time.",
     'E056': "Library '{variable_1}' containing data block '{variable_2}' ({variable_3}) could not be located.",
+    'E057': "Could not read animation file '{variable_1}': {variable_2}",
+    'E058': "No Actions are marked for export.",
+    'E060': "None of the Actions marked for export moves a subpart of this scene. Nothing was written.",
+    'E059':"'{variable_1}' is playing an animation, so its pose is not a rest pose. Click Rest Pose first, then pose it and set it.",
 }
 
 warnings = {
@@ -84,13 +88,20 @@ warnings = {
     'W012': "Material '{variable_1}' is a DLC material. Keen requires any model using it to be DLC-locked.",
     'W013': "Object '{variable_1}' has no geometry.",
     'W014': "Material '{variable_1}' has no valid texture defined in the '{variable_2}'-slot.",
-    'W015': "'BEZIER'-interpolation on keyframes is not supported by the Animation Engine. All keyframes with this setting have been changed to 'LINEAR'.",
+    'W015': "Action '{variable_1}': slot '{variable_2}' is not used by a subpart empty. Skipping.",
     'W016': "Could not find element '{variable_1}' in SBC. Skipping.",
     'W017': "Could not find attribute '{variable_1}' in element '{variable_2}'. Skipping.",
     'W018': "Nonstandard bones detected: {variable_1}. You may need to alter the Animation Controller for them to work as intended.",
     'W019': "Material '{variable_1}' has a linked '{variable_2}'-texture but the material technique '{variable_3}' does not support it.",
     'W020': "Scene '{variable_1}' is set to a different grid size than its export size and contains a subpart empty '{variable_2}'. Subpart empties do not support export to a different grid size.",
     'W021': "Material '{variable_1}' could not be prepared for export.",
+    'W022': "Animation '{variable_1}': subpart '{variable_2}' was not found in this BLEND file. Skipping.",
+    'W023': "Action '{variable_1}': frame range {variable_2} is not on whole frames and was exported as {variable_3}.",
+    'W024': "Animation '{variable_1}' moves no subpart and was not exported. Scripts and triggers playing it will fail.",
+    'W025': "Animation id '{variable_1}' is used by more than one Action (ids are not case sensitive). Skipping Action '{variable_2}'.",
+    'W026': "Subpart '{variable_1}' has an animation but no stored rest pose. Its current pose was used as rest. Set the rest pose before exporting.",
+    'W027': "Action '{variable_1}' already exists and was replaced by the imported animation.",
+    'W028': "Subpart '{variable_1}' uses axis-angle rotation. Switched it to quaternion rotation to import the animation.",
 }
 
 infos = {
@@ -117,6 +128,8 @@ infos = {
     'I021': "{variable_1} of {variable_2} files successfully imported. Refer to Blender System Console for details.",
     'I022': "Export of collision collection '{variable_1}' was skipped because the collection is not attached to the main or a BS collection.",
     'I023': "Material '{variable_1}' was ",
+    'I024': "{variable_1} animation(s) exported to '{variable_2}'.",
+    'I025': "{variable_1} animation(s) imported from '{variable_2}'.",
 }
 
 

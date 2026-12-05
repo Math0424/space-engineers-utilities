@@ -15,10 +15,17 @@ from bpy.props  import (EnumProperty,
 
 from .seut_errors                   import seut_report, get_abs_path
 from .seut_utils                    import get_preferences, get_seut_blend_data, to_radians
-from .animations.seut_animations    import SEUT_Animations
 
 
 supported_image_types = ['DDS', 'TIF', 'TIFF', 'PNG', 'TGA']
+
+
+def update_actions_index(self, context):
+    if 0 <= self.actions_index < len(bpy.data.actions):
+        from .animations.seut_animation_pose import preview
+        action = bpy.data.actions[self.actions_index]
+        if action.seut.export:
+            preview(context, action)
 
 
 def update_BBox(self, context):
@@ -55,34 +62,6 @@ def update_texconv_input_file(self, context):
     if os.path.splitext(self.texconv_input_file)[1].upper()[1:] not in supported_image_types:
         self.texconv_input_file = ""
         seut_report(self, context, 'ERROR', False, 'E015', 'Input', "DDS', 'TIF', 'PNG' or 'TGA")
-
-
-def update_animations_index(self, context):
-    data = get_seut_blend_data()
-    animation_set = data.seut.animations[data.seut.animations_index]
-
-    for scn in bpy.data.scenes:
-        scn.frame_current = 0
-        scn.render.fps = 60
-        for vl in scn.view_layers:
-            vl.update()
-
-    for sp in animation_set.subparts:
-        if sp is None or sp.obj is None:
-            continue
-        if sp.obj.animation_data is None:
-            sp.obj.animation_data_create()
-        if sp.obj.animation_data.action is not sp.action:
-            sp.obj.animation_data.action = sp.action
-
-    for obj in bpy.data.objects:
-        if obj is not None and obj.type == 'EMPTY' and obj.seut.linked and obj.seut.linkedScene is not None and obj.seut.linkedScene.name in bpy.data.scenes:
-            for sp in animation_set.subparts:
-                if sp.obj.seut.linkedScene == obj.seut.linkedScene:
-                    if obj.animation_data is not None and obj.animation_data.action.name[:-4] in bpy.data.actions:
-                        bpy.data.actions.remove(obj.animation_data.action)
-                    obj.animation_data.action = sp.obj.animation_data.action
-                    break
 
 
 def update_qt_lod_view(self, context):
@@ -347,12 +326,9 @@ class SEUT_Text(PropertyGroup):
     )
 
     # Animations
-    animations: CollectionProperty(
-        type = SEUT_Animations
-    )
-    animations_index: IntProperty(
+    actions_index: IntProperty(
         default = 0,
-        update = update_animations_index
+        update = update_actions_index
     )
 
     # QuickTools

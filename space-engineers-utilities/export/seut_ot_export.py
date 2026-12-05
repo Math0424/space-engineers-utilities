@@ -18,6 +18,7 @@ from ..seut_collections             import get_collections, get_rev_ref_cols, ge
 from ..seut_errors                  import *
 from ..seut_utils                   import prep_context, get_preferences, create_relative_path, get_addon
 from ..utils.seut_tool_utils        import get_tool_dir
+from ..animations.seut_animation_pose import RestPose
 
 
 orig_grid_scale = ""
@@ -44,7 +45,12 @@ class SEUT_OT_Export(Operator):
 
 
 def export(self, context, export_materials=True):
-    """Exports all collections in the current scene and compiles them to MWM"""
+    """Exports all collections in the current scene and compiles them to MWM, with every subpart at its rest pose"""
+    with RestPose():
+        return export_scene(self, context, export_materials)
+
+
+def export_scene(self, context, export_materials=True):
 
     scene = context.scene
     preferences = get_preferences()
